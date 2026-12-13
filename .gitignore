@@ -1,0 +1,24 @@
+# Angular and Node.js
+node_modules/
+dist/
+.angular/
+out-tsc/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.npmrc
+.aws/
+.codex/
+.agents/
+.openai/
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,187 @@
+<header><div class="wrap"><span class="brand">TRAINSTATION</span><h1>Route calculator</h1><p>Set up your train and compare local earnings or see what it can send internationally.</p></div></header>
+<main class="wrap">
+  <nav aria-label="Route type">
+    <button type="button" [attr.aria-pressed]="!international" (click)="international = false">Local routes</button>
+    <button type="button" [attr.aria-pressed]="international" (click)="international = true">International trains</button>
+  </nav>
+  <div class="layout">
+    <div>
+      <section>
+        <h2>Locomotive</h2>
+        <div class="engine-picker" role="group" aria-label="Locomotive type">
+          @for (type of engines; track type) {
+            <button type="button" [attr.aria-pressed]="engine === type" (click)="engine = type; resetEngine()">
+              @if (icons[type]; as icon) { <img class="icon" [src]="icon" alt=""> }
+              {{ types[type] }}
+            </button>
+          }
+        </div>
+        <div class="fields">
+          <div class="tier-field">
+            <span id="tier-label">Tier</span>
+            <details #tierPicker class="tier-picker">
+              <summary aria-labelledby="tier-label selected-tier">
+                @if (icons[tiers[tier]]; as icon) { <img class="icon" [src]="icon" alt=""> }
+                <span id="selected-tier">{{ tiers[tier] }}</span>
+              </summary>
+              <div class="tier-options" role="group" aria-labelledby="tier-label">
+                @for (name of tiers; track name; let i = $index) {
+                  <button type="button" [attr.aria-pressed]="tier === i" (click)="selectTier(i); tierPicker.open = false; tierPicker.querySelector('summary')?.focus()">
+                    @if (icons[name]; as icon) { <img class="icon" [src]="icon" alt=""> }
+                    {{ name }}
+                    <small>{{ profitLabel(engine, i, 'cargo') }} materials · {{ profitLabel(engine, i, 'passenger') }} passenger/mail</small>
+                  </button>
+                }
+              </div>
+            </details>
+          </div>
+          <span class="hint tier-summary">{{ slots }} {{ slots === 1 ? 'slot' : 'slots' }} per train</span>
+        </div>
+        <dl class="engine-bonuses">
+          <dt>Materials</dt><dd>{{ profitLabel(engine, tier, 'cargo') }}</dd>
+          <dt>Passengers and mail</dt><dd>{{ profitLabel(engine, tier, 'passenger') }}</dd>
+        </dl>
+        <details>
+          <summary>All locomotive profit bonuses</summary>
+          <div class="scroll"><table class="profit-table">
+            <thead><tr><th scope="col">Tier</th>@for (type of engines; track type) {
+              @if (type === 'e') {
+                <th scope="col">Electric materials</th><th scope="col">Electric passenger/mail</th>
+              } @else { <th scope="col">{{ types[type] }}</th> }
+            }</tr></thead>
+            <tbody>@for (name of tiers; track name; let i = $index) {
+              <tr><th scope="row">{{ name }}</th>@for (type of engines; track type) {
+                <td>{{ profitLabel(type, i, 'cargo') }}</td>
+                @if (type === 'e') { <td>{{ profitLabel(type, i, 'passenger') }}</td> }
+              }</tr>
+            }</tbody>
+          </table></div>
+          <p class="hint">Bonuses are relative to base yield. @if (loco !== null) { The selected locomotive’s game card uses {{ loco }}% profit. } Electric cargo is estimated using the Steam rate at the same tier. Maglev and Hyperloop use the Steam rates. A question mark indicates an unverified value.</p>
+        </details>
+        @if (!international) {
+          <details><summary>Dispatch cost</summary>
+            <div class="fields">
+              <label>Dispatch cost<input type="number" min="0" [(ngModel)]="cost"></label>
+              <label>Cost paid in<select [(ngModel)]="costUnit">@for (unit of costUnits; track unit) { <option>{{ unit }}</option> }</select></label>
+            </div>
+          </details>
+        }
+      </section>
+      <section>
+        <div class="section-heading"><h2>Wagons</h2><span class="hint">{{ count }} wagons</span></div>
+        <div class="engine-picker" role="group" aria-label="Train load">
+          <button type="button" [attr.aria-pressed]="cargoTrain" (click)="selectCargoTrain(true)">Cargo</button>
+          <button type="button" [attr.aria-pressed]="!cargoTrain" (click)="selectCargoTrain(false)">Passengers &amp; mail</button>
+        </div>
+        @for (wagon of wagons; track wagon; let i = $index) {
+          <fieldset>
+            <legend>Group {{ i + 1 }}</legend>
+            <label>Wagon type<select [(ngModel)]="wagon.kind">@for (kind of availableKinds; track kind) { <option [value]="kind">{{ kindLabels[kind] }}</option> }</select></label>
+            <label>Count<input type="number" min="1" [(ngModel)]="wagon.count"></label>
+            @if (useCapacity(wagon.kind)) {
+              <label>{{ wagon.kind === 'passenger' ? 'Number of passengers per wagon' : 'Amount of mail per wagon' }}<input type="number" min="0" [(ngModel)]="wagon.capacity"></label>
+            }
+            @if (wagon.kind === 'cargo') {
+              <label>Material name<input type="text" [(ngModel)]="wagon.material" placeholder="Optional"></label>
+            }
+            <label>Wagon profit bonus (%)<input type="number" min="0" [(ngModel)]="wagon.bonus"></label>
+            <button type="button" class="remove" [attr.aria-label]="'Remove group ' + (i + 1)" (click)="wagons.splice(i, 1)">×</button>
+          </fieldset>
+        }
+        <button type="button" class="secondary" (click)="addWagon()">+ Add wagon group</button>
+        <div class="fields set-fields">
+          <label class="check"><input type="checkbox" [(ngModel)]="isSet"> Complete train set</label>
+          @if (isSet) { <label>Set profit bonus (%)<input type="number" min="0" [(ngModel)]="setBonus"></label> }
+        </div>
+      </section>
+    </div>
+    <div class="results-column">
+    <section class="results">
+      <h2>{{ international ? 'Delivery estimate' : 'Local route comparison' }}</h2>
+      @if (error; as message) {
+        <p class="notice" role="status">{{ message }}</p>
+      } @else if (international) {
+        @let result = delivery;
+        <div class="delivery-total">
+          @if (icons[unit]; as icon) { <img class="icon" [src]="icon" alt=""> }
+          <strong>{{ fmt(result.delivered) }}</strong> {{ unit.toLowerCase() }} delivered per trip
+        </div>
+        @if (hasCargo) {
+          <p class="hint">Cargo estimate based on in-game shipment examples.</p>
+          @if (result.materials.length > 1 || result.materials[0]?.name !== 'Unspecified') {
+            <dl>
+              @for (material of result.materials; track material.name) {
+                <dt>{{ material.name }}</dt><dd>{{ fmt(material.amount) }}</dd>
+              }
+            </dl>
+          }
+        }
+        <label class="check unload"><input type="checkbox" [(ngModel)]="unload"> Manually unload (+10%)</label>
+        <dl>
+          @if (unload) { <dt>Before manual unloading</dt><dd>{{ fmt(result.capacity) }} {{ unit.toLowerCase() }}</dd> }
+          @if (result.passengersConsumed > 0) {
+            <dt>Passengers consumed</dt><dd>{{ fmt(result.passengersConsumed) }}</dd>
+          }
+          @if (result.mailConsumed > 0) { <dt>Mail consumed</dt><dd>{{ fmt(result.mailConsumed) }}</dd> }
+        </dl>
+      } @else {
+        @let results = localResults;
+        <p class="hint">{{ results.length }} routes · {{ slots }} {{ slots === 1 ? 'slot' : 'slots' }} per train
+          @if (cost) { · {{ fmt(cost) }} {{ costUnit }} dispatch cost }</p>
+        <label id="sortField">Sort routes<select [(ngModel)]="sort"><option value="minutes">Shortest trip</option><option value="yield">Highest yield per trip</option><option value="rate">Highest yield per slot-hour</option></select></label>
+        <div class="scroll"><table>
+          <thead><tr>
+            <th scope="col">Destination</th><th scope="col">Trip</th>@if (!usesHyperloopCargoRoutes) { <th scope="col">Level</th> }
+            @if (hasCargo) { <th scope="col">@if (icons['Materials']; as icon) { <img class="icon" [src]="icon" alt=""> } Materials</th> }
+            @if (hasGold) { <th scope="col">@if (icons['Gold']; as icon) { <img class="icon" [src]="icon" alt=""> } Gold</th><th scope="col">Net gold</th> }
+            <th scope="col">@if (icons['XP']; as icon) { <img class="icon" [src]="icon" alt=""> } {{ includesJourneyXp ? 'Journey XP' : 'Special wagon XP' }}</th><th scope="col">{{ unit }}/slot-hour</th>
+          </tr></thead>
+          <tbody>
+            @for (route of results; track $index) {
+              <tr><td>{{ route.name }} @if (route.unlock) { <small class="route-note">{{ route.unlock }}</small> }</td><td>{{ time(route.minutes) }}</td>@if (!usesHyperloopCargoRoutes) { <td>{{ route.level }}</td> }
+                @if (hasCargo) { <td>{{ fmt(route.cargo) }}
+                  @for (material of route.materialYields; track material[0]) {
+                    @if (route.materialYields.length > 1 || material[0] !== 'Unspecified') {
+                      <small class="route-note">{{ material[0] }} {{ fmt(material[1]) }}</small>
+                    }
+                  }
+                </td> }
+                @if (hasGold) { <td>{{ fmt(route.gold) }}</td><td>{{ fmt(route.netGold) }}</td> }
+                <td>{{ fmt(route.xp) }}</td><td>{{ fmt(route.rate) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table></div>
+        <h3>Special destinations</h3>
+        <ul class="special-routes">
+          @for (route of specialRoutes; track route.name) {
+            <li>
+              <span><strong>{{ route.name }}</strong> · {{ time(route.minutes) }}<small class="route-note">{{ route.unlock }}</small></span>
+              <span class="hint">{{ specialRouteStatus(route) || (includesJourneyXp ? 'See comparison above' : 'Yield unavailable') }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+    @if (international) {
+      <section class="building-panel">
+          <div class="section-heading"><h2>Special buildings</h2><strong class="accent">+{{ fmt(buildingBonus) }}% applied</strong></div>
+          <p class="hint">All buildings start selected. Uncheck any you do not own. Bonuses that apply to this train appear first.</p>
+          <div class="building-list">
+            @for (building of orderedBuildings; track building.name) {
+              <div class="building" [class.inapplicable]="!applies(building)">
+                <label class="check">
+                  <input type="checkbox" [(ngModel)]="building.checked" >
+                  @if (icons[building.name]; as icon) { <img class="building-icon" [src]="icon" alt=""> }
+                  <span><b>{{ building.name }}</b><small>{{ buildingDescription(building) }}</small><small class="building-source">{{ building.source }}</small></span>
+                </label>
+                <strong>+{{ building.bonus }}%</strong>
+                <a class="building-wiki" [href]="wikiBuilding(building.name)" target="_blank" rel="noopener">Wiki</a>
+              </div>
+            }
+          </div>
+      </section>
+    }
+    </div>
+  </div>
+</main>
